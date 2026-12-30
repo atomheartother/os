@@ -29,6 +29,7 @@
 # define BG_BLINK (8 << 4)
 
 # define WHITE_ON_BLACK (FG_BRIGHT | FG_LightGray)
+# define GREEN_ON_BLACK (FG_BRIGHT | FG_Green)
 
 // Print a single char to terminal and advance the cursor
 void printChar(const unsigned char c);

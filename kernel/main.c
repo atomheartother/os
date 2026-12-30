@@ -19,10 +19,17 @@ uint32_t intFromTarOctal(char* buf, uint8_t size) {
 
   for (uint8_t i=0; i < size ; i += 1) {
     if (buf[i] < '0' || buf[i] > '7') return n;
-    n += n * 010 + (buf[i] - '0');
+    n = n * 010 + (buf[i] - '0');
   }
   // number wasn't 0-terminated, we return 0
   return 0;
+}
+
+void printOk() {
+    setVideoMode(GREEN_ON_BLACK);
+    printMessage(" OK!");
+    setVideoMode(WHITE_ON_BLACK);
+    newline();
 }
 
 int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
@@ -31,23 +38,30 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
     installPaging();
     setVideoMode(WHITE_ON_BLACK);
     clearScreen();
-    
+
+    printMessage("Checking kernel magic...");
     if (magic != 0x2BADB002) {
       printMessage("[Kernel Init] Error: This OS must be started in a multiboot context.");
       return 1;
     }
+    printOk();
 
+    printMessage("Checking kernel mod count...");
     if (mbi->mods_count < 1) {
       printMessage("[Kernel Init] Error: There should be one provided module (initrd)");
       return 2;
     }
+    printOk();
 
+    printMessage("Checking mmap...");
     if (!CHECK_FLAG(mbi->flags, 6)) {
       printMessage("[Kernel Init] Error: BIOS did not provide us with a memory map.");
       return 3;
     }
+    printOk();
 
-    
+
+    printMessage("Reading multiboot memory map...");
     multiboot_memory_map_t* largestAvailableRegion = 0;
     for (
         multiboot_memory_map_t* buf = (multiboot_memory_map_t*) mbi->mmap_addr;
@@ -66,13 +80,14 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
       printMessage("[Kernel Init] Error: No available memory.");
       return 3;
     }
+    printOk();
 
     uint32_t memStart = largestAvailableRegion->addr_low;
     uint32_t memEnd = largestAvailableRegion->addr_low + largestAvailableRegion->len_low;
     if (memStart < KERNEL_END && memEnd > KERNEL_END) {
       //     |--- MEMORY ---|
       // -- KRNL --|
-      memStart = KERNEL_END; 
+      memStart = KERNEL_END;
     } else if (KERNEL_START < memEnd && KERNEL_START > memStart) {
       // |--- MEMORY ---|
       //         |-- KRNL --|
@@ -86,7 +101,9 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
       memEnd = (startGap > endGap) * KERNEL_START + (endGap > startGap) * memEnd;
     }
 
+    printMessage("Memory start at: ");
     printHex(memStart);
+    newline();
 
     if (CHECK_FLAG(mbi->flags, 7)) {
       printMessage("drives_length: ");
@@ -98,7 +115,7 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
       newline();
     }
 
-    if (0 && CHECK_FLAG(mbi->flags, 3)) {
+    if (CHECK_FLAG(mbi->flags, 3)) {
       uint32_t i;
       multibootModule* m;
       tarHeader* initrdTar;
@@ -131,8 +148,8 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
         initrdTar = (tarHeader*)(tarContents + 512 * blocks);
       }
     }
-    //printMessage("Welcome to lizOS!");
-    //newline();
-    //shellInit();
+    printMessage("Welcome to lizOS!");
+    newline();
+    shellInit();
     return 0;
 }
