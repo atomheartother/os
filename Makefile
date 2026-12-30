@@ -23,7 +23,7 @@ LD_BINARY = --oformat binary
 
 DISK_IMAGE = ./drive/myimage.img
 
-QEMUFLAGS := -drive file=$(DISK_IMAGE),cache=writeback
+QEMUFLAGS := -drive file=$(DISK_IMAGE),index=0,if=ide,format=raw
 # Default files required by QEMUFLAGS. Override QEMUDEPS per target as needed.
 QEMUDEPS := $(DISK_IMAGE)
 
@@ -75,7 +75,7 @@ $(ISO_INITRD): $(INITRD)
 	cp $(INITRD) $@
 
 $(DISK_IMAGE):
-	qemu-img create $@ 10M
+	qemu-img create -f raw $@ 10M
 
 $(INITRD): $(INITRD_SOURCES)
 	tar -b 1 --format=ustar -cf $@ $^

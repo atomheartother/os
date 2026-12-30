@@ -6,8 +6,18 @@ unsigned char inb(const uint16_t port) {
     return result;
 }
 
+uint16_t inw(const uint16_t port) {
+    uint16_t result;
+    __asm__("in %%dx, %%ax" : "=a" (result) : "d" (port));
+    return result;
+}
+
 void outb(const uint16_t port, const unsigned char data) {
-    __asm__("out %%al, %%dx" : : "a" (data), "d" (port));
+    __asm__ volatile ("out %%al, %%dx" : : "a" (data), "d" (port) : "memory");
+}
+
+void outw(const uint16_t port, const uint16_t data) {
+    __asm__ volatile ("out %%ax, %%dx" : : "a" (data), "d" (port) : "memory");
 }
 
 void io_wait(void)
