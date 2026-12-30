@@ -129,4 +129,7 @@ typedef struct multiboot_mmap_entry multiboot_memory_map_t;
 multibootModule** initModules(multiboot_info_t* mbinfo);
 void destroyModules(multibootModule** modules);
 
+// Read multiboot MMap
+int initMultibootMMap(multiboot_info_t* mbi);
+
 #endif

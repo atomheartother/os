@@ -1,6 +1,8 @@
 #ifndef TAR_H_
 # define TAR_H_
 
+#include <stdint.h>
+
 /* From https://www.gnu.org/software/tar/manual/html_node/Standard.html */
 typedef struct  tarHeader
 {                              /* byte offset */
@@ -24,11 +26,11 @@ typedef struct  tarHeader
                                 /* 512 */
 }               tarHeader;
 
-/* Our own simple TAR abstraction */
-typedef struct  initRdFile
-{
-  char*     name;
-  char*     contents;
-}               initRdFile;
+
+uint32_t intFromTarOctal(char* buf, uint8_t size);
+char* getTarContentStart(tarHeader* header);
+tarHeader* getNextTarHeader(tarHeader* header);
+tarHeader* getFileByName(tarHeader* files, char* filename);
+
 
 #endif
