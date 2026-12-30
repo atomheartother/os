@@ -9,7 +9,7 @@ ASM = nasm
 QEMU = qemu-system-x86_64
 GDB = gdb
 
-CC = ./cross-tools/bin/i386-elf-gcc 
+CC = ./cross-tools/bin/i386-elf-gcc
 CFLAGS := -Wall -Wextra -Werror
 CFLAGS += -m32 -fno-stack-protector -nostdlib -ffreestanding
 CFLAGS += -I$(KERNEL_DIR)
@@ -20,6 +20,12 @@ CFLAGS += -I$(LIBC_DIR)
 LD = ./cross-tools/bin/i386-elf-ld
 LD_SOURCES=./cross-tools/binutils.tar.gz
 LD_BINARY = --oformat binary
+
+DISK_IMAGE = ./drive/myimage.img
+
+QEMUFLAGS := -drive file=$(DISK_IMAGE),cache=writeback
+# Default files required by QEMUFLAGS. Override QEMUDEPS per target as needed.
+QEMUDEPS := $(DISK_IMAGE)
 
 KERNEL_SOURCES = $(wildcard $(KERNEL_DIR)/*.c)
 KERNEL_OBJECTS = $(patsubst $(KERNEL_DIR)/%.c, build/$(KERNEL_DIR)/%.o, $(KERNEL_SOURCES))
@@ -68,6 +74,9 @@ $(ISO): $(BUILD_DIR) $(GRUBDIR) $(KERNEL) $(ISO_INITRD)
 $(ISO_INITRD): $(INITRD)
 	cp $(INITRD) $@
 
+$(DISK_IMAGE):
+	qemu-img create $@ 10M
+
 $(INITRD): $(INITRD_SOURCES)
 	tar -b 1 --format=ustar -cf $@ $^
 
@@ -96,17 +105,17 @@ $(LIBC_OBJECTS): $(BUILD_DIR)/$(LIBC_DIR)/%.o : $(LIBC_DIR)/%.c
 $(CPU_ASM_OBJECTS): $(BUILD_DIR)/$(CPU_DIR)%.asm.o : $(CPU_DIR)/%.asm
 	$(ASM) $(CPU_ASMFLAGS) $< -o $@
 
-multiboot: $(ISO)
-	$(QEMU) -cdrom $(ISO)
+multiboot: $(ISO) $(QEMUDEPS)
+	$(QEMU) -cdrom $(ISO) $(QEMUFLAGS)
 
-boot: $(BUILD_DIR) $(KERNEL) $(INITRD)
-	$(QEMU) -kernel  $(KERNEL) -initrd $(INITRD)
+boot: $(BUILD_DIR) $(KERNEL) $(INITRD) $(QEMUDEPS)
+	$(QEMU) -kernel  $(KERNEL) -initrd $(INITRD) $(QEMUFLAGS)
 
 debug: CFLAGS += -g -DDEBUG
 debug: MULTIBOOT_ASMFLAGS += -g
 debug: CPU_ASMFLAGS += -g
-debug: clean $(BUILD_DIR) $(KERNEL_SYMBOLS) $(INITRD)
-	$(QEMU) -kernel $(KERNEL) -initrd $(INITRD) -s -S &
+debug: clean $(BUILD_DIR) $(KERNEL_SYMBOLS) $(INITRD) $(QEMUDEPS)
+	$(QEMU) -kernel $(KERNEL) -initrd $(INITRD) $(QEMUFLAGS) -s -S &
 	$(GDB) -ex "target remote localhost:1234" -ex "symbol-file $(KERNEL_SYMBOLS)"
 
 $(GRUBDIR):
