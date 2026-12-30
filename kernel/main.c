@@ -128,24 +128,28 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
       }
 
       while (*(initrdTar->name)) {
+        printMessage("-----");
+        newline();
         printMessage("name: ");
         printMessage(initrdTar->name);
         newline();
 
-        char* tarContents = (char*)initrdTar + sizeof(tarHeader);
-        //printMessage("contents: ");
-        //printMessage(tarContents);
-        // newline();
 
         uint32_t size = intFromTarOctal(initrdTar->size, 12);
-        uint8_t blocks = (size/512) + 1;
+        // Get the number of blocks this file takes
+        // This is very close to (size/512)+1 but it doesn't break on a 512-size file
+        uint8_t blocks = (size + 511)/512;
 
         printMessage("size: ");
         printHex(size);
+        newline();
+        printMessage("-----");
+        newline();
 
-        newline();
-        newline();
+        char* tarContents = (char*)initrdTar + sizeof(tarHeader);
+        printLen(tarContents, size);
         initrdTar = (tarHeader*)(tarContents + 512 * blocks);
+        newline();
       }
     }
     printMessage("Welcome to lizOS!");

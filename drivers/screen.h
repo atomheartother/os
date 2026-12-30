@@ -37,6 +37,8 @@ void printChar(const unsigned char c);
 void backspace(void);
 // Print a message to terminal and advance the cursor after the message
 void printMessage(const char* message);
+// Same as printMessage but doesn't assume a null-terminated string
+void printLen(const char* message, uint16_t len);
 void printMessageMode(const char* message, char mode);
 // Print a message over the current line, then put the cursor after the printed message
 // This is useful for shells.

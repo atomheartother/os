@@ -5,27 +5,33 @@
 
 static char videoMode = WHITE_ON_BLACK;
 
-/* 
+/*
  * Private function prototypes
  */
 static uint16_t getCursorOffset(void);
 static void setCursorOffset(uint32_t offset);
 static void printCharAtOffset(char c, uint16_t offset, char properties);
-static void printAtOffset(const char* message, uint16_t offset, char properties);
+static void printAtLocation(char c, char** vgaMemory, char properties);
+static void printLenAtOffset(const char* message, uint16_t len, uint16_t offset, char properties);
+static void printStrAtOffset(const char* message, uint16_t offset, char properties);
 static void getCoordsFromOffset(uint32_t offset, unsigned char* row, unsigned char* col);
 static uint16_t getOffsetFromCoords(unsigned char row, unsigned char col);
 static void printCharAtAddress(char **address, char c, char properties);
 static void scrollUp();
 
-/* 
+/*
  * Public functions
  */
 void printMessage(const char* message) {
-    printAtOffset(message, getCursorOffset(), videoMode);
+    printStrAtOffset(message, getCursorOffset(), videoMode);
 }
 
 void printMessageMode(const char* message, char mode) {
-    printAtOffset(message, getCursorOffset(), mode);
+    printStrAtOffset(message, getCursorOffset(), mode);
+}
+
+void printLen(const char* message, uint16_t len) {
+    printLenAtOffset(message, len, getCursorOffset(), videoMode);
 }
 
 void printChar(const unsigned char c) {
@@ -34,7 +40,7 @@ void printChar(const unsigned char c) {
 
 void printMessageAt(const char* message, uint32_t row, uint32_t col, char mode) {
     const uint16_t offset = getOffsetFromCoords((unsigned char)(row & 0xFF), (unsigned char)(col & 0xFF));
-    printAtOffset(message, offset, mode);
+    printStrAtOffset(message, offset, mode);
 }
 
 void printMessageOverLine(const char* message, char mode) {
@@ -80,7 +86,7 @@ void backspace(void) {
     setCursorOffset((uint32_t)(vgaMemory - VGA_ADDRESS));
 }
 
-/* 
+/*
  * Private funtions
  */
 static uint16_t getCursorOffset(void) {
@@ -118,10 +124,30 @@ static void printCharAtOffset(char c, uint16_t offset, char properties) {
     setCursorOffset((uint32_t)(vgaMemory - VGA_ADDRESS));
 }
 
-static void printAtOffset(const char* message, uint16_t offset, char properties) {
+static void printAtLocation(char c, char** vgaMemory, char properties) {
+        if (c == '\n') {
+            setCursorOffset((uint32_t)(*vgaMemory - VGA_ADDRESS));
+            newline();
+            *vgaMemory = VGA_ADDRESS + getCursorOffset();
+        }
+        else {
+            printCharAtAddress(vgaMemory, c, properties);
+        }
+}
+
+static void printLenAtOffset(const char* message, uint16_t len, uint16_t offset, char properties) {
+    char* vgaMemory = VGA_ADDRESS + offset;
+    while (len--) {
+        printAtLocation(*message, &vgaMemory, properties);
+        message++;
+    }
+    setCursorOffset((uint32_t)(vgaMemory - VGA_ADDRESS));
+}
+
+static void printStrAtOffset(const char* message, uint16_t offset, char properties) {
     char* vgaMemory = VGA_ADDRESS + offset;
     while (*message) {
-        printCharAtAddress(&vgaMemory, *message, properties);
+        printAtLocation(*message, &vgaMemory, properties);
         message++;
     }
     setCursorOffset((uint32_t)(vgaMemory - VGA_ADDRESS));
