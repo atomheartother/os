@@ -4,6 +4,14 @@
 #define ATA_IO_BASE 0x1F0
 #define ATA_CTRL_BASE 0x3F6
 
+#define STATUS_BIT_ERR 1
+#define STATUS_BIT_IDX 1 << 1
+#define STATUS_BIT_CORR 1 << 2
+#define STATUS_BIT_DRQ 1 << 3
+#define STATUS_BIT_SRV 1 << 4
+#define STATUS_BIT_DF 1 << 5
+#define STATUS_BIT_RDY 1 << 6
+#define STATUS_BIT_BSY 1 << 7
 
 static uint8_t readAT_IO(uint8_t offset);
 static uint8_t readAT_CTRL(uint8_t offset);
@@ -52,8 +60,8 @@ uint8_t ATAIdentify(uint8_t drive) {
     }
 
     uint32_t retries = 0;
-    // Wait for bit 7 to clear
-    while (status & 0x80) {
+    // Wait for BSY bit to clear
+    while (status & STATUS_BIT_BSY) {
         status = readAT_IO(STATUS_REG);
         if (retries > 1024) {
             return 2;
@@ -67,15 +75,16 @@ uint8_t ATAIdentify(uint8_t drive) {
         return 3;
     }
     retries = 0;
-    while (!(status & 8) && !(status & 1)) {
+    while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR)) {
         status = readAT_IO(STATUS_REG);
         if (retries > 1024) {
             return 4;
         }
         retries += 1;
     }
-    if (status & 1) {
-        return 5;
+    if (status & STATUS_BIT_ERR) {
+        // Read and return error
+        return 0x7F + readAT_IO(ERR_REG);
     }
     return 0;
 }

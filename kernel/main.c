@@ -103,7 +103,7 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
 
     uint8_t identify = ATAIdentify(SELECT_DRV_1);
     if (identify) {
-        printMessage("[ATA]: IDENTIFY error: ");
+        printMessage("[ATA]: Error during IDENTIFY: ");
         printHex(identify);
         newline();
         return 6;
