@@ -5,6 +5,21 @@
 #define ATA_IO_BASE 0x1F0
 #define ATA_CTRL_BASE 0x3F6
 
+// Register offsets
+#define DATA_REG 0
+#define ERR_RREG 1
+#define FEAT_WREG 1
+#define SECT_CNT_REG 2
+#define SECT_NBR_RREG 3
+#define LBA_LO_REG 3
+#define LBA_MID_REG 4
+#define CYL_LO_REG 4
+#define LBA_HI_REG 5
+#define CYL_HI_REG 5
+#define DRV_HD_REG 6
+#define STATUS_REG 7
+#define CMD_REG 7
+
 #define STATUS_BIT_ERR 1
 #define STATUS_BIT_IDX 1 << 1
 #define STATUS_BIT_CORR 1 << 2
@@ -104,8 +119,8 @@ uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
 
     awaitNotBusy();
 
-    uint8_t lbaMid = readAT_IO(CYL_LOW_REG);
-    uint8_t lbaHi = readAT_IO(CYL_HI_REG);
+    uint8_t lbaMid = readAT_IO(LBA_MID_REG);
+    uint8_t lbaHi = readAT_IO(LBA_HI_REG);
     if (lbaMid || lbaHi) {
         return 3;
     }
@@ -120,7 +135,7 @@ uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
     }
     if (status & STATUS_BIT_ERR) {
         // Read and return error
-        return 0x7F + readAT_IO(ERR_REG);
+        return 0x7F + readAT_IO(ERR_RREG);
     }
     readATData(identifyData, 256);
     return 0;
@@ -143,5 +158,5 @@ uint32_t ATAGetSectorCount(uint16_t identityBuffer[256]) {
 }
 
 uint8_t ATACheckLBASupport(uint16_t identityBuffer[256]) {
-    return identityBuffer[49] & (1 << 9);
+    return !!(identityBuffer[49] & (1 << 9));
 }
