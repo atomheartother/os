@@ -96,9 +96,14 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
     }
     printOk();
 
+    if (ATAFloatingBus()) {
+        printMessage("[ATA]: Floating bus, aborting.");
+        return 7;
+    }
+
     uint8_t identify = ATAIdentify(SELECT_DRV_1);
     if (identify) {
-        printMessage("Error during ATA IDENTIFY: ");
+        printMessage("[ATA]: IDENTIFY error: ");
         printHex(identify);
         newline();
         return 6;

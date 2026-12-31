@@ -42,13 +42,7 @@ typedef struct {
    char         model[41];   // Model in string.
 } ATADevice;
 
-// Low level functions, maybe don't make them public?
-uint8_t readAT_IO(uint8_t offset);
-uint8_t readAT_CTRL(uint8_t offset);
-void writeAT_IO(uint8_t offset, uint8_t data);
-void writeDeviceCtrlRegister(uint8_t data);
-
-
+uint8_t ATAFloatingBus();
 uint8_t ATAIdentify(uint8_t drive);
 
 #endif
