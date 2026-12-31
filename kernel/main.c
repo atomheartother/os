@@ -7,6 +7,8 @@
 #include "kstring.h"
 #include "tar.h"
 
+#include "ata.h"
+
 extern uint32_t _kernelEnd;
 extern uint32_t _kernelStart;
 
@@ -93,6 +95,18 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
         return 5;
     }
     printOk();
+
+    uint8_t identify = ATAIdentify(SELECT_DRV_1);
+    if (identify) {
+        printMessage("Error during ATA IDENTIFY: ");
+        printHex(identify);
+        newline();
+        return 6;
+    }
+
+    printMessageMode("Drive detected and is fully ATA compliant", GREEN_ON_BLACK);
+    newline();
+
     shellInit(initrdTar);
     return 0;
 }
