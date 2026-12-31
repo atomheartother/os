@@ -86,8 +86,10 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
             i < mbi->mods_count;
             i++, m++
           ) {
-        if (!strEndsWith((char*)m->str, "/os.initrd")) {
+        char* id = (char*)m->str;
+        if (id && (!strcmp(id, "initrd") || !strcmp(id, "build/os.initrd"))) {
             initrdTar = (tarHeader*)m->start;
+            break;
         }
       }
     if (!initrdTar) {

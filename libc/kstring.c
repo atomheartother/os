@@ -58,9 +58,3 @@ uint8_t strncmp(char s1[], char s2[], uint32_t len) {
     }
     return 0;
 }
-
-uint8_t strEndsWith(char s[], char suffix[]) {
-    // align both strings
-    s += strlen(s) - strlen(suffix);
-    return strcmp(s, suffix);
-}
