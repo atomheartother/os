@@ -44,6 +44,8 @@ typedef struct {
 
 uint8_t ATAFloatingBus();
 uint8_t ATAIdentify(uint8_t drive, uint16_t buffer[256]);
-void ATAPrintSerial(uint16_t serial[10]);
+void ATAPrintSerial(uint16_t identifyBuffer[256]);
+uint8_t ATACheckLBASupport(uint16_t identifyBuffer[256]);
+uint32_t ATAGetSectorCount(uint16_t identityBuffer[256]);
 
 #endif

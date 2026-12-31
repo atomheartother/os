@@ -57,6 +57,7 @@ ISO_DIR = $(BUILD_DIR)/iso
 ISO_BOOTDIR = $(ISO_DIR)/boot
 ISO_INITRD = $(ISO_DIR)/os.initrd
 GRUBDIR = $(ISO_BOOTDIR)/grub
+GRUB_CFG = $(GRUBDIR)/grub.cfg
 ISO = $(BUILD_DIR)/os.iso
 
 all: CFLAGS += -O
@@ -66,9 +67,10 @@ kernel: $(BUILD_DIR) $(KERNEL)
 iso: $(BUILD_DIR) $(ISO)
 initrd: $(INITRD)
 
+#$(ISO): $(GRUB_CFG)
 $(ISO): $(BUILD_DIR) $(GRUBDIR) $(KERNEL) $(ISO_INITRD)
 	cp $(KERNEL) $(ISO_BOOTDIR)/os.bin
-	cp grub.cfg $(GRUBDIR)/grub.cfg
+	cp grub.cfg $(GRUB_CFG)
 	grub-mkrescue -o $@ $(ISO_DIR)
 
 $(ISO_INITRD): $(INITRD)

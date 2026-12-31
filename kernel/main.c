@@ -112,9 +112,16 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
             newline();
             return 6;
         }
+
         printMessage("Detected ATA drive, serial number: ");
-        ATAPrintSerial(identifyData + 10);
+        ATAPrintSerial(identifyData);
         newline();
+
+        printMessage("Addressable sectors: ");
+        printHex(ATAGetSectorCount(identifyData));
+        newline();
+
+        ATACheckLBASupport(identifyData);
     }
 
     shellInit(initrdTar);

@@ -19,6 +19,7 @@
 static uint8_t readAT_IO(uint8_t offset);
 static uint8_t readAT_CTRL(uint8_t offset);
 static void writeAT_IO(uint8_t offset, uint8_t data);
+static uint8_t awaitNotBusy();
 
 uint8_t selectedDrive = 0x0;
 
@@ -32,7 +33,12 @@ uint8_t readAT_CTRL(uint8_t offset) {
 }
 
 void writeAT_IO(uint8_t offset, uint8_t data) {
-    outb(ATA_IO_BASE + offset, data & 0xFF);
+    // Write
+    outb(ATA_IO_BASE + offset, data);
+    // Flush the cache
+    outb(ATA_IO_BASE + CMD_REG, 0xE7);
+    // Await busy
+    awaitNotBusy();
 }
 
 void readATData(uint16_t buffer[], uint32_t size) {
@@ -43,18 +49,17 @@ void readATData(uint16_t buffer[], uint32_t size) {
 // We sometimes use this just to wait and dump the status
 uint8_t awaitStatus() {
     uint8_t i=0;
-    while (i < 3) {
+    while (i < 4) {
         readAT_CTRL(ALT_STATUS_CTRL_REG);
         i += 1;
     }
-    return readAT_CTRL(ALT_STATUS_CTRL_REG);
+    return readAT_IO(STATUS_REG);
 }
 
 uint8_t ATAFloatingBus() {
     uint8_t status = readAT_IO(STATUS_REG);
     return status == 0xFF;
 }
-
 
 uint8_t ATASelectDrive(uint8_t drive) {
     if (drive == selectedDrive) {
@@ -63,6 +68,20 @@ uint8_t ATASelectDrive(uint8_t drive) {
     writeAT_IO(DRV_HD_REG, drive);
     selectedDrive = drive;
     return awaitStatus();
+}
+
+uint8_t awaitNotBusy() {
+    uint8_t status = awaitStatus();
+    uint32_t retries = 0;
+    // Wait for BSY bit to clear
+    while (status & STATUS_BIT_BSY) {
+        status = awaitStatus();
+        if (retries > MAX_RETRIES) {
+            return 2;
+        }
+        retries += 1;
+    }
+    return 0;
 }
 
 // Return codes:
@@ -83,23 +102,14 @@ uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
         return 1;
     }
 
-    uint32_t retries = 0;
-    // Wait for BSY bit to clear
-    while (status & STATUS_BIT_BSY) {
-        status = awaitStatus();
-        if (retries > MAX_RETRIES) {
-            return 2;
-        }
-        retries += 1;
-    }
+    awaitNotBusy();
 
-    awaitStatus();
     uint8_t lbaMid = readAT_IO(CYL_LOW_REG);
     uint8_t lbaHi = readAT_IO(CYL_HI_REG);
     if (lbaMid || lbaHi) {
         return 3;
     }
-    retries = 0;
+    uint32_t retries = 0;
     status = readAT_CTRL(ALT_STATUS_CTRL_REG);
     while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR)) {
         status = awaitStatus();
@@ -116,14 +126,22 @@ uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
     return 0;
 }
 
-void ATAPrintSerial(uint16_t serial[10]) {
+void ATAPrintSerial(uint16_t identityBuffer[256]) {
     char convertedSerial[21];
 
     for (uint32_t i = 0; i < 10; ++i) {
-        uint16_t word = serial[i];
+        uint16_t word = identityBuffer[10 + i];
         convertedSerial[i * 2] = (char)(word >> 8);
         convertedSerial[i * 2 + 1] = (char)(word & 0xFF);
     }
     convertedSerial[20] = '\0';
     printMessage(convertedSerial);
+}
+
+uint32_t ATAGetSectorCount(uint16_t identityBuffer[256]) {
+    return (identityBuffer[60] << 16) + identityBuffer[61];
+}
+
+uint8_t ATACheckLBASupport(uint16_t identityBuffer[256]) {
+    return identityBuffer[49] & (1 << 9);
 }
