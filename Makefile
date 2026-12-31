@@ -23,7 +23,7 @@ LD_BINARY = --oformat binary
 
 DISK_IMAGE = ./drive/myimage.img
 
-QEMUFLAGS := -drive file=$(DISK_IMAGE),index=0,if=ide,format=raw
+QEMUFLAGS := -drive file=$(DISK_IMAGE),index=0,if=none,format=raw,id=ata0 -device ide-hd,drive=ata0,bus=ide.0,unit=0,serial=TEST123,model=MyATA,ver=1.0
 # Default files required by QEMUFLAGS. Override QEMUDEPS per target as needed.
 QEMUDEPS := $(DISK_IMAGE)
 

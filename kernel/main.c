@@ -101,16 +101,19 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
         return 7;
     }
 
-    uint8_t identify = ATAIdentify(SELECT_DRV_1);
-    if (identify) {
-        printMessage("[ATA]: Error during IDENTIFY: ");
-        printHex(identify);
+    {
+        uint16_t identifyData[256];
+        uint8_t status = ATAIdentify(SELECT_DRV_1, identifyData);
+        if (status) {
+            printMessage("[ATA]: Error during IDENTIFY: ");
+            printHex(status);
+            newline();
+            return 6;
+        }
+        printMessage("Detected ATA drive, serial number: ");
+        ATAPrintSerial(identifyData + 10);
         newline();
-        return 6;
     }
-
-    printMessageMode("Drive detected and is fully ATA compliant", GREEN_ON_BLACK);
-    newline();
 
     shellInit(initrdTar);
     return 0;

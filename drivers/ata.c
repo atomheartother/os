@@ -1,5 +1,6 @@
 #include "ata.h"
 #include "ports.h"
+#include "screen.h"
 
 #define ATA_IO_BASE 0x1F0
 #define ATA_CTRL_BASE 0x3F6
@@ -13,10 +14,11 @@
 #define STATUS_BIT_RDY 1 << 6
 #define STATUS_BIT_BSY 1 << 7
 
+#define MAX_RETRIES 256
+
 static uint8_t readAT_IO(uint8_t offset);
 static uint8_t readAT_CTRL(uint8_t offset);
 static void writeAT_IO(uint8_t offset, uint8_t data);
-static void writeDeviceCtrlRegister(uint8_t data);
 
 uint8_t selectedDrive = 0x0;
 
@@ -33,8 +35,8 @@ void writeAT_IO(uint8_t offset, uint8_t data) {
     outb(ATA_IO_BASE + offset, data & 0xFF);
 }
 
-void writeDeviceCtrlRegister(uint8_t data) {
-    outb(ATA_CTRL_BASE, data);
+void readATData(uint16_t buffer[], uint32_t size) {
+    rep_insw(ATA_IO_BASE + DATA_REG, size, buffer);
 }
 
 // Do 4 ALT reads to wait for the drive
@@ -59,6 +61,7 @@ uint8_t ATASelectDrive(uint8_t drive) {
         return readAT_IO(STATUS_REG);
     }
     writeAT_IO(DRV_HD_REG, drive);
+    selectedDrive = drive;
     return awaitStatus();
 }
 
@@ -69,7 +72,7 @@ uint8_t ATASelectDrive(uint8_t drive) {
 // 3: Drive exists but is not ATA-compliant
 // 4: Timeout while waiting for DRQ/ERR to set
 // 5: ERR bit is set
-uint8_t ATAIdentify(uint8_t drive) {
+uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
     ATASelectDrive(drive);
     // IDENTIFY
     writeAT_IO(CMD_REG, 0xEC);
@@ -84,7 +87,7 @@ uint8_t ATAIdentify(uint8_t drive) {
     // Wait for BSY bit to clear
     while (status & STATUS_BIT_BSY) {
         status = awaitStatus();
-        if (retries > 12) {
+        if (retries > MAX_RETRIES) {
             return 2;
         }
         retries += 1;
@@ -100,7 +103,7 @@ uint8_t ATAIdentify(uint8_t drive) {
     status = readAT_CTRL(ALT_STATUS_CTRL_REG);
     while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR)) {
         status = awaitStatus();
-        if (retries > 12) {
+        if (retries > MAX_RETRIES) {
             return 4;
         }
         retries += 1;
@@ -109,5 +112,18 @@ uint8_t ATAIdentify(uint8_t drive) {
         // Read and return error
         return 0x7F + readAT_IO(ERR_REG);
     }
+    readATData(identifyData, 256);
     return 0;
+}
+
+void ATAPrintSerial(uint16_t serial[10]) {
+    char convertedSerial[21];
+
+    for (uint32_t i = 0; i < 10; ++i) {
+        uint16_t word = serial[i];
+        convertedSerial[i * 2] = (char)(word >> 8);
+        convertedSerial[i * 2 + 1] = (char)(word & 0xFF);
+    }
+    convertedSerial[20] = '\0';
+    printMessage(convertedSerial);
 }

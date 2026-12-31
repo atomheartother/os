@@ -43,6 +43,7 @@ typedef struct {
 } ATADevice;
 
 uint8_t ATAFloatingBus();
-uint8_t ATAIdentify(uint8_t drive);
+uint8_t ATAIdentify(uint8_t drive, uint16_t buffer[256]);
+void ATAPrintSerial(uint16_t serial[10]);
 
 #endif
