@@ -43,7 +43,9 @@ static uint8_t readAT_IO(uint8_t offset);
 static uint8_t readAT_CTRL(uint8_t offset);
 static void writeAT_IO(uint8_t offset, uint8_t data);
 static uint8_t awaitNotBusy();
+static uint8_t awaitDRQ();
 static void readATData(uint16_t buffer[], uint8_t sectorcount);
+static uint8_t writeATData(uint16_t buffer[], uint8_t sectorcount);
 
 uint8_t selectedDrive = 0x0;
 
@@ -63,6 +65,17 @@ void writeAT_IO(uint8_t offset, uint8_t data) {
 
 void readATData(uint16_t buffer[], uint8_t sectorcount) {
     rep_insw(ATA_IO_BASE + DATA_REG, sectorcount * 256, buffer);
+}
+
+uint8_t writeATData(uint16_t buffer[], uint8_t sectorcount) {
+    while (sectorcount) {
+        uint8_t errCode = awaitDRQ();
+        if (errCode) {
+            return errCode;
+        }
+        rep_outsw(ATA_IO_BASE + DATA_REG, 256, buffer);
+    }
+    return 0;
 }
 
 // Do 4 ALT reads to wait for the drive
@@ -122,7 +135,6 @@ uint8_t awaitDRQ() {
 }
 
 uint8_t ATAReadData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t buffer[]) {
-    (void)buffer;
     // Select the drive
     uint8_t status = ATASelectDrive(SELECT_DRIVE(slave, 1) | ((lba >> 24) & 0x0F));
     if (status & STATUS_BIT_ERR) {
@@ -145,6 +157,26 @@ uint8_t ATAReadData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t b
     }
     readATData(buffer, sectorcount);
     return 0;
+}
+
+uint8_t ATAWriteData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t buffer[]) {
+    // Select the drive
+    uint8_t status = ATASelectDrive(SELECT_DRIVE(slave, 1) | ((lba >> 24) & 0x0F));
+    if (status & STATUS_BIT_ERR) {
+        return 1;
+    }
+    // Write a NUL, mostly useless but it's the spec
+    writeAT_IO(FEAT_WREG, 0);
+    // Write the number of sectors we want to write
+    writeAT_IO(SECT_CNT_REG, sectorcount);
+    // Write where to START from (the LBA, logical base address)
+    writeAT_IO(LBA_LO_REG, lba & 0xFF);
+    writeAT_IO(LBA_MID_REG, (lba >> 8) & 0xFF);
+    writeAT_IO(LBA_HI_REG, (lba >> 16) & 0xFF);
+    // Send the WRITE SECTOR(S) command
+    writeAT_IO(CMD_REG, 0x30);
+    awaitNotBusy();
+    return writeATData(buffer, sectorcount);
 }
 
 // Return codes:
@@ -183,6 +215,19 @@ uint8_t ATAIdentify(uint8_t slave, uint16_t identifyData[256]) {
     return 0;
 }
 
+void LegibleToATABuffer(char source[], uint16_t dest[], uint32_t length, uint8_t REVERT_BYTES) {
+    if (length % 2) {
+        // If the length is odd, we fit the last word with the last byte value,
+        // then ignore that byte for the following loop
+        length -= 1;
+        dest[length/2] = source[length - 1];
+    };
+    for (uint32_t i = 0; i < length; i += 2) {
+        uint16_t word = (source[i] << (8 * !REVERT_BYTES)) + (source[i+1] << (8 * !!REVERT_BYTES));
+        dest[i/2] = word;
+    }
+}
+
 void ATABufferToLegible(uint16_t source[], char dest[], uint32_t sourceSize, uint8_t REVERT_BYTES) {
     for (uint32_t i = 0; i < sourceSize; ++i) {
         uint16_t word = source[i];
@@ -200,7 +245,7 @@ void ATAPrintSerial(uint16_t identityBuffer[256]) {
 }
 
 uint32_t ATAGetSectorCount(uint16_t identityBuffer[256]) {
-    return (identityBuffer[60] << 16) + identityBuffer[61];
+    return (identityBuffer[61] << 16) + identityBuffer[60];
 }
 
 uint8_t ATACheckLBASupport(uint16_t identityBuffer[256]) {

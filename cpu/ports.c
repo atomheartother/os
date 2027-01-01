@@ -38,6 +38,15 @@ void outw(const uint16_t port, const uint16_t data) {
     );
 }
 
+void outsw(const uint16_t port, const uint16_t data[]) {
+    asm volatile (
+            "outsw"
+            : "+S" (data)
+            : "d" (port)
+            : "memory"
+    );
+}
+
 void io_wait(void)
 {
     /* Port 0x80 is used for 'checkpoints' during POST. */

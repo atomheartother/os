@@ -122,12 +122,21 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
         newline();
 
         ATACheckLBASupport(identifyData);
-        uint16_t DATA[256];
-        char TEXT[257];
-        ATAReadData(0, 100, 1, DATA);
-        ATABufferToLegible(DATA, TEXT, 256, 1);
-        printMessage(TEXT);
-        newline();
+        {
+            char* str = "Your mask covered your eyes and you move like crazy to your favorite song.";
+            uint16_t DATA[256] = {0};
+            LegibleToATABuffer(str, DATA, strlen(str), 1);
+            ATAWriteData(0, 52, 1, DATA);
+
+        }
+        {
+            uint16_t DATA[256];
+            char TEXT[257];
+            ATAReadData(0, 52, 1, DATA);
+            ATABufferToLegible(DATA, TEXT, 256, 1);
+            printMessage(TEXT);
+            newline();
+        }
     }
 
     shellInit(initrdTar);
