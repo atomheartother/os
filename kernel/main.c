@@ -106,12 +106,9 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
     {
         uint16_t identifyData[256];
         uint8_t status = ATAIdentify(0, identifyData);
-        if (status) {
-            printMessage("[ATA]: Error during IDENTIFY: ");
-            printHex(status);
-            newline();
-            return 6;
-        }
+        printMessage("ATA IDENTIFY status: ");
+        printHex(status);
+        newline();
 
         printMessage("Detected ATA drive, serial number: ");
         ATAPrintSerial(identifyData);
@@ -123,16 +120,21 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
 
         ATACheckLBASupport(identifyData);
         {
-            char* str = "Your mask covered your eyes and you move like crazy to your favorite song.";
+            char* str = "A mask covered your eyes and you move like crazy to your favorite song.";
             uint16_t DATA[256] = {0};
-            LegibleToATABuffer(str, DATA, strlen(str), 1);
-            ATAWriteData(0, 52, 1, DATA);
-
+            LegibleToATABuffer(str, DATA, strlen(str) + 1, 1);
+            uint8_t status = ATAWriteData(0, 52, 1, DATA);
+            printMessage("Write status: ");
+            printHex(status);
+            newline();
         }
         {
             uint16_t DATA[256];
-            char TEXT[257];
-            ATAReadData(0, 52, 1, DATA);
+            char TEXT[513];
+            uint8_t status = ATAReadData(0, 52, 1, DATA);
+            printMessage("Read status: ");
+            printHex(status);
+            newline();
             ATABufferToLegible(DATA, TEXT, 256, 1);
             printMessage(TEXT);
             newline();

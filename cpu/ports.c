@@ -40,10 +40,11 @@ void outw(const uint16_t port, const uint16_t data) {
 
 void outsw(const uint16_t port, const uint16_t data[]) {
     asm volatile (
+            "cld\t\n"
             "outsw"
             : "+S" (data)
             : "d" (port)
-            : "memory"
+            : "memory", "cc"
     );
 }
 
