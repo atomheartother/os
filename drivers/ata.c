@@ -37,15 +37,16 @@
 // Macro to always give the right magic bit to select a drive
 #define SELECT_DRIVE(slave, lba) 0xA0 | (lba << 6) | (slave << 4)
 
-#define MAX_RETRIES 256
+#define MAX_RETRIES 1000000
 
 static uint8_t readAT_IO(uint8_t offset);
 static uint8_t readAT_CTRL(uint8_t offset);
 static void writeAT_IO(uint8_t offset, uint8_t data);
+static void ata400nsDelay(void);
 static uint8_t awaitNotBusy();
 static uint8_t awaitDRQ();
-static uint8_t readATData(uint16_t buffer[], uint8_t sectorcount);
-static uint8_t writeATData(uint16_t buffer[], uint8_t sectorcount);
+static uint8_t readATData(uint16_t buffer[], uint32_t sectorcount);
+static uint8_t writeATData(const uint16_t buffer[], uint32_t sectorcount);
 
 uint8_t selectedDrive = 0x0;
 
@@ -63,8 +64,7 @@ void writeAT_IO(uint8_t offset, uint8_t data) {
     outb(ATA_IO_BASE + offset, data);
 }
 
-uint8_t readATData(uint16_t buffer[], uint8_t sectorcount) {
-    if (sectorcount == 0) return 0;
+static uint8_t readATData(uint16_t buffer[], uint32_t sectorcount) {
     uint8_t status;
     while (sectorcount) {
         status = awaitDRQ();
@@ -78,8 +78,7 @@ uint8_t readATData(uint16_t buffer[], uint8_t sectorcount) {
     return awaitNotBusy();
 }
 
-uint8_t writeATData(uint16_t buffer[], uint8_t sectorcount) {
-    if (sectorcount == 0) return 0;
+static uint8_t writeATData(const uint16_t buffer[], uint32_t sectorcount) {
     uint8_t status;
     while (sectorcount) {
         status = awaitDRQ();
@@ -96,12 +95,13 @@ uint8_t writeATData(uint16_t buffer[], uint8_t sectorcount) {
 // Do 4 ALT reads to wait for the drive
 // We sometimes use this just to wait and dump the status
 uint8_t awaitStatus() {
-    uint8_t i=0;
-    while (i < 4) {
-        readAT_CTRL(ALT_STATUS_CTRL_REG);
-        i += 1;
-    }
     return readAT_CTRL(ALT_STATUS_CTRL_REG);
+}
+
+static void ata400nsDelay(void) {
+    for (uint8_t i = 0; i < 15; ++i) {
+        readAT_CTRL(ALT_STATUS_CTRL_REG);
+    }
 }
 
 uint8_t ATAFloatingBus() {
@@ -112,12 +112,13 @@ uint8_t ATAFloatingBus() {
 uint8_t ATASelectDrive(uint8_t drive) {
     if (drive != selectedDrive) {
         writeAT_IO(DRV_HD_REG, drive);
-        selectedDrive = drive;
+        ata400nsDelay();
     }
-    uint8_t status = awaitStatus();
-    if (status & STATUS_BIT_ERR) {
+    uint8_t status = awaitNotBusy();
+    if (status) {
         return status;
     }
+    selectedDrive = drive;
     return 0;
 }
 
@@ -132,6 +133,9 @@ uint8_t awaitNotBusy() {
         }
         retries += 1;
     }
+    if ((status & STATUS_BIT_ERR) || (status & STATUS_BIT_DF)) {
+        return status;
+    }
     return 0;
 }
 
@@ -139,7 +143,8 @@ uint8_t awaitDRQ() {
     uint8_t status = awaitStatus();
     uint32_t retries = 0;
     // Wait for either DRQ or ERR to be set
-    while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR)) {
+    while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR) &&
+           !(status & STATUS_BIT_DF)) {
         status = awaitStatus();
         if (retries > MAX_RETRIES) {
             return 0x7F;
@@ -172,11 +177,7 @@ uint8_t ATAReadData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t b
     if (status) {
         return status;
     }
-    status = awaitDRQ();
-    if (status) {
-        return status;
-    }
-    return readATData(buffer, sectorcount);
+    return readATData(buffer, sectorcount ? sectorcount : 256);
 }
 
 uint8_t ATAWriteData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t buffer[]) {
@@ -195,23 +196,15 @@ uint8_t ATAWriteData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t 
     writeAT_IO(LBA_HI_REG, (lba >> 16) & 0xFF);
     // Send the WRITE SECTOR(S) command
     writeAT_IO(CMD_REG, 0x30);
-    awaitNotBusy();
-    status = writeATData(buffer, sectorcount);
-    if (status) {
-        return status;
-    }
     status = awaitNotBusy();
     if (status) {
         return status;
     }
-    // Flush
-    writeAT_IO(CMD_REG, 0xE7);
-
-    status = awaitStatus();
-    if (status & STATUS_BIT_ERR) {
+    status = writeATData(buffer, sectorcount ? sectorcount : 256);
+    if (status) {
         return status;
     }
-
+    writeAT_IO(CMD_REG, 0xE7);
     return awaitNotBusy();
 }
 
@@ -247,10 +240,6 @@ uint8_t ATAIdentify(uint8_t slave, uint16_t identifyData[256]) {
     if (lbaMid || lbaHi) {
         return STATUS_BIT_ERR;
     }
-    status = awaitDRQ();
-    if (status) {
-        return status;
-    }
     return readATData(identifyData, 1);
 }
 
@@ -259,7 +248,7 @@ void LegibleToATABuffer(char source[], uint16_t dest[], uint32_t length, uint8_t
         // If the length is odd, we fit the last word with the last byte value,
         // then ignore that byte for the following loop
         length -= 1;
-        dest[length/2] = source[length - 1];
+        dest[length/2] = source[length];
     };
     for (uint32_t i = 0; i < length; i += 2) {
         uint16_t word = (source[i] << (8 * !REVERT_BYTES)) + (source[i+1] << (8 * !!REVERT_BYTES));

@@ -129,15 +129,20 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
             newline();
         }
         {
-            uint16_t DATA[256];
+            uint16_t DATA[256] = {0};
             char TEXT[513];
             uint8_t status = ATAReadData(0, 52, 1, DATA);
             printMessage("Read status: ");
             printHex(status);
             newline();
-            ATABufferToLegible(DATA, TEXT, 256, 1);
-            printMessage(TEXT);
-            newline();
+            if (status == 0) {
+                ATABufferToLegible(DATA, TEXT, 256, 1);
+                printMessage(TEXT);
+                newline();
+            } else {
+                printMessage("Read failed; buffer not printed.");
+                newline();
+            }
         }
     }
 
