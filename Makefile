@@ -78,6 +78,7 @@ $(ISO_INITRD): $(INITRD)
 
 $(DISK_IMAGE):
 	qemu-img create -f raw $@ 10M
+	mkfs.ext2 $@
 
 $(INITRD): $(INITRD_SOURCES)
 	tar -b 1 --format=ustar -cf $@ $^
