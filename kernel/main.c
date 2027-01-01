@@ -105,7 +105,7 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
 
     {
         uint16_t identifyData[256];
-        uint8_t status = ATAIdentify(SELECT_DRV_1, identifyData);
+        uint8_t status = ATAIdentify(0, identifyData);
         if (status) {
             printMessage("[ATA]: Error during IDENTIFY: ");
             printHex(status);
@@ -122,6 +122,12 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
         newline();
 
         ATACheckLBASupport(identifyData);
+        uint16_t DATA[256];
+        char TEXT[257];
+        ATAReadData(0, 100, 1, DATA);
+        ATABufferToLegible(DATA, TEXT, 256, 1);
+        printMessage(TEXT);
+        newline();
     }
 
     shellInit(initrdTar);

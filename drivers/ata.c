@@ -20,6 +20,11 @@
 #define STATUS_REG 7
 #define CMD_REG 7
 
+#define ALT_STATUS_CTRL_REG 0
+#define DEVICE_CTRL_REG 0
+#define DRIVE_ADDR_CTRL_REG 1
+
+// Status bitfields
 #define STATUS_BIT_ERR 1
 #define STATUS_BIT_IDX 1 << 1
 #define STATUS_BIT_CORR 1 << 2
@@ -29,12 +34,16 @@
 #define STATUS_BIT_RDY 1 << 6
 #define STATUS_BIT_BSY 1 << 7
 
+// Macro to always give the right magic bit to select a drive
+#define SELECT_DRIVE(slave, lba) 0xA0 | (lba << 6) | (slave << 4)
+
 #define MAX_RETRIES 256
 
 static uint8_t readAT_IO(uint8_t offset);
 static uint8_t readAT_CTRL(uint8_t offset);
 static void writeAT_IO(uint8_t offset, uint8_t data);
 static uint8_t awaitNotBusy();
+static void readATData(uint16_t buffer[], uint8_t sectorcount);
 
 uint8_t selectedDrive = 0x0;
 
@@ -50,14 +59,10 @@ uint8_t readAT_CTRL(uint8_t offset) {
 void writeAT_IO(uint8_t offset, uint8_t data) {
     // Write
     outb(ATA_IO_BASE + offset, data);
-    // Flush the cache
-    outb(ATA_IO_BASE + CMD_REG, 0xE7);
-    // Await busy
-    awaitNotBusy();
 }
 
-void readATData(uint16_t buffer[], uint32_t size) {
-    rep_insw(ATA_IO_BASE + DATA_REG, size, buffer);
+void readATData(uint16_t buffer[], uint8_t sectorcount) {
+    rep_insw(ATA_IO_BASE + DATA_REG, sectorcount * 256, buffer);
 }
 
 // Do 4 ALT reads to wait for the drive
@@ -99,6 +104,49 @@ uint8_t awaitNotBusy() {
     return 0;
 }
 
+uint8_t awaitDRQ() {
+    uint8_t status = awaitStatus();
+    uint32_t retries = 0;
+    // Wait for either DRQ or ERR to be set
+    while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR)) {
+        status = awaitStatus();
+        if (retries > MAX_RETRIES) {
+            return 0x7F;
+        }
+        retries += 1;
+    }
+    if (status & STATUS_BIT_ERR) {
+        return 0x7F | readAT_IO(ERR_RREG);
+    }
+    return 0;
+}
+
+uint8_t ATAReadData(uint8_t slave, uint32_t lba, uint8_t sectorcount, uint16_t buffer[]) {
+    (void)buffer;
+    // Select the drive
+    uint8_t status = ATASelectDrive(SELECT_DRIVE(slave, 1) | ((lba >> 24) & 0x0F));
+    if (status & STATUS_BIT_ERR) {
+        return 1;
+    }
+    // Write a NUL, mostly useless but it's the spec
+    writeAT_IO(FEAT_WREG, 0);
+    // Write the number of sectors we want to read
+    writeAT_IO(SECT_CNT_REG, sectorcount);
+    // Write where to START from (the LBA, logical base address)
+    writeAT_IO(LBA_LO_REG, lba & 0xFF);
+    writeAT_IO(LBA_MID_REG, (lba >> 8) & 0xFF);
+    writeAT_IO(LBA_HI_REG, (lba >> 16) & 0xFF);
+    // Send the READ command
+    writeAT_IO(CMD_REG, 0x20);
+    awaitNotBusy();
+    uint8_t errCode = awaitDRQ();
+    if (errCode) {
+        return errCode;
+    }
+    readATData(buffer, sectorcount);
+    return 0;
+}
+
 // Return codes:
 // 0: Success
 // 1: No drive detected
@@ -106,12 +154,15 @@ uint8_t awaitNotBusy() {
 // 3: Drive exists but is not ATA-compliant
 // 4: Timeout while waiting for DRQ/ERR to set
 // 5: ERR bit is set
-uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
-    ATASelectDrive(drive);
+uint8_t ATAIdentify(uint8_t slave, uint16_t identifyData[256]) {
+    uint8_t status = ATASelectDrive(SELECT_DRIVE(slave, 0));
+    if (status & STATUS_BIT_ERR) {
+        return status;
+    }
     // IDENTIFY
     writeAT_IO(CMD_REG, 0xEC);
     // Read status
-    uint8_t status = awaitStatus();
+    status = awaitStatus();
 
     if (status == 0) {
         return 1;
@@ -124,32 +175,27 @@ uint8_t ATAIdentify(uint8_t drive, uint16_t identifyData[256]) {
     if (lbaMid || lbaHi) {
         return 3;
     }
-    uint32_t retries = 0;
-    status = readAT_CTRL(ALT_STATUS_CTRL_REG);
-    while (!(status & STATUS_BIT_DRQ) && !(status & STATUS_BIT_ERR)) {
-        status = awaitStatus();
-        if (retries > MAX_RETRIES) {
-            return 4;
-        }
-        retries += 1;
+    status = awaitDRQ();
+    if (status) {
+        return status;
     }
-    if (status & STATUS_BIT_ERR) {
-        // Read and return error
-        return 0x7F + readAT_IO(ERR_RREG);
-    }
-    readATData(identifyData, 256);
+    readATData(identifyData, 1);
     return 0;
+}
+
+void ATABufferToLegible(uint16_t source[], char dest[], uint32_t sourceSize, uint8_t REVERT_BYTES) {
+    for (uint32_t i = 0; i < sourceSize; ++i) {
+        uint16_t word = source[i];
+        dest[i * 2 + !!REVERT_BYTES] = (char)(word >> 8);
+        dest[i * 2 + !REVERT_BYTES] = (char)(word & 0xFF);
+    }
+    dest[sourceSize * 2] = '\0';
 }
 
 void ATAPrintSerial(uint16_t identityBuffer[256]) {
     char convertedSerial[21];
 
-    for (uint32_t i = 0; i < 10; ++i) {
-        uint16_t word = identityBuffer[10 + i];
-        convertedSerial[i * 2] = (char)(word >> 8);
-        convertedSerial[i * 2 + 1] = (char)(word & 0xFF);
-    }
-    convertedSerial[20] = '\0';
+    ATABufferToLegible(identityBuffer + 10, convertedSerial, 10, 0);
     printMessage(convertedSerial);
 }
 
