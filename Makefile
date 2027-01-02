@@ -1,6 +1,7 @@
 BUILD_DIR = build
 KERNEL_DIR = kernel
 DRIVERS_DIR = drivers
+FS_DIR = fs
 CPU_DIR = cpu
 LIBC_DIR = libc
 
@@ -16,6 +17,7 @@ CFLAGS += -I$(KERNEL_DIR)
 CFLAGS += -I$(DRIVERS_DIR)
 CFLAGS += -I$(CPU_DIR)
 CFLAGS += -I$(LIBC_DIR)
+CFLAGS += -I$(FS_DIR)
 
 LD = ./cross-tools/bin/i386-elf-ld
 LD_SOURCES=./cross-tools/binutils.tar.gz
@@ -31,6 +33,8 @@ KERNEL_SOURCES = $(wildcard $(KERNEL_DIR)/*.c)
 KERNEL_OBJECTS = $(patsubst $(KERNEL_DIR)/%.c, build/$(KERNEL_DIR)/%.o, $(KERNEL_SOURCES))
 DRIVERS_SOURCES = $(wildcard $(DRIVERS_DIR)/*.c)
 DRIVERS_OBJECTS = $(patsubst $(DRIVERS_DIR)/%.c, build/$(DRIVERS_DIR)/%.o, $(DRIVERS_SOURCES))
+FS_SOURCES = $(wildcard $(FS_DIR)/*.c)
+FS_OBJECTS = $(patsubst $(FS_DIR)/%.c, build/$(FS_DIR)/%.o, $(FS_SOURCES))
 LIBC_SOURCES = $(wildcard $(LIBC_DIR)/*.c)
 LIBC_OBJECTS = $(patsubst $(LIBC_DIR)/%.c, build/$(LIBC_DIR)/%.o, $(LIBC_SOURCES))
 CPU_SOURCES = $(wildcard $(CPU_DIR)/*.c)
@@ -83,7 +87,7 @@ $(DISK_IMAGE):
 $(INITRD): $(INITRD_SOURCES)
 	tar -b 1 --format=ustar -cf $@ $^
 
-$(KERNEL): $(MULTIBOOT_OBJ) $(KERNEL_OBJECTS) $(DRIVERS_OBJECTS) $(CPU_OBJECTS) $(CPU_ASM_OBJECTS) $(LIBC_OBJECTS)
+$(KERNEL): $(MULTIBOOT_OBJ) $(KERNEL_OBJECTS) $(DRIVERS_OBJECTS) $(CPU_OBJECTS) $(CPU_ASM_OBJECTS) $(LIBC_OBJECTS) $(FS_OBJECTS)
 	$(CC) -T linker.ld -o $@ $(CFLAGS) $^ -lgcc
 
 $(KERNEL_SYMBOLS): $(KERNEL)
@@ -97,6 +101,9 @@ $(KERNEL_OBJECTS): $(BUILD_DIR)/$(KERNEL_DIR)/%.o : $(KERNEL_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(DRIVERS_OBJECTS): $(BUILD_DIR)/$(DRIVERS_DIR)/%.o : $(DRIVERS_DIR)/%.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(FS_OBJECTS): $(BUILD_DIR)/$(FS_DIR)/%.o : $(FS_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(CPU_OBJECTS): $(BUILD_DIR)/$(CPU_DIR)/%.o : $(CPU_DIR)/%.c
@@ -127,6 +134,7 @@ $(GRUBDIR):
 $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)/$(KERNEL_DIR)
 	@mkdir -p $(BUILD_DIR)/$(DRIVERS_DIR)
+	@mkdir -p $(BUILD_DIR)/$(FS_DIR)
 	@mkdir -p $(BUILD_DIR)/$(CPU_DIR)
 	@mkdir -p $(BUILD_DIR)/$(LIBC_DIR)
 

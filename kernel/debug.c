@@ -24,3 +24,9 @@ void printHex(uint32_t n) {
   printMessage(x);
 }
 
+void printHexWithLabel(char* label, uint32_t hex) {
+    printMessage(label);
+    printMessage(": ");
+    printHex(hex);
+    newline();
+}

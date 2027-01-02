@@ -8,6 +8,7 @@
 #include "tar.h"
 
 #include "ata.h"
+#include "ext2.h"
 
 extern uint32_t _kernelEnd;
 extern uint32_t _kernelStart;
@@ -97,6 +98,8 @@ int kernel_main(uint32_t magic, multiboot_info_t* mbi) {
         return 5;
     }
     printOk();
+
+    readSuperblock();
 
     shellInit(initrdTar);
     return 0;
